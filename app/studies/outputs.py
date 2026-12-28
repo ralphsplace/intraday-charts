@@ -18,7 +18,7 @@ OUTPUTS: dict[str, tuple[str, dict[str, str]]] = {
     "bands":      (LIST, {"from": NUM, "to": NUM, "color": TEXT}),    # shaded zones in the study's own pane
     "levels":     (LIST, {"price": NUM, "label": TEXT}),              # price-pane levels with axis labels
     "profile":    (DICT, {"bins": LIST, "side": TEXT}),               # volume-at-price histogram
-    "cloud":      (DICT, {"points": LIST, "up": TEXT, "down": TEXT}),  # fill between two lines
+    "clouds":     (LIST, {"points": LIST, "up": TEXT, "down": TEXT}),  # fills between two lines
     "box":        (DICT, {"start": NUM, "end": NUM, "high": NUM, "low": NUM}),  # opening-range box
     "verticals":  (LIST, {"time": NUM, "label": TEXT}),               # event lines
     "labels":     (LIST, {"text": TEXT, "bg": TEXT}),                 # coloured boxes at the top of the chart

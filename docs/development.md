@@ -10,7 +10,7 @@ Each part does one job and talks to the others through one small interface:
   only calls `create(chart, {type, params})`, then `setData(bars)` and `destroy()`. The chart's
   candle series stays as an invisible anchor that studies, levels and drawings attach to.
 - **Study outputs** (`app/static/js/outputs/`): how each kind of study result is drawn (lines,
-  histograms, reference lines, bands, levels, volume profile, cloud, opening-range box, event lines,
+  histograms, reference lines, bands, levels, volume profile, clouds, opening-range box, event lines,
   label boxes). One module per kind, all with the same hooks; the chart only runs the hooks.
 - **Drawing tools** (`app/static/js/tools/`): Alert, Line and Trend, one module each, all with the same
   hooks (clicks, label, settings, drawing, alert check). The header buttons, legend, settings dialog and
@@ -39,7 +39,8 @@ def _my_avg(ctx, p):
 - Use `pane="own"` for an oscillator pane.
 - Return `levels` for horizontal price levels, or `hlines` for reference lines in the study's own pane.
 - Other outputs: `labels` (colored boxes at the top of the chart), `bands` (shaded zones in a study
-  pane), `profile` (volume-at-price histogram), `cloud`, `box` and `verticals`. `app/studies/outputs.py`
+  pane), `profile` (volume-at-price histogram), `clouds` (fills between two
+  lines), `box` and `verticals`. `app/studies/outputs.py`
   lists them all with their fields. Every result is checked against that list: a study that returns
   something malformed shows the problem on its legend entry and the rest of the chart carries on.
 - Return `note` for a short text next to the study's name, and `needs` (a list of symbols) when the study
@@ -308,8 +309,8 @@ TradingView's two official agent skills for Lightweight Charts™ are in `.claud
 Claude Code loads them when it works in this repository.
 
 The app already draws several things as plugins (series primitives in `app/static/js/primitives.js`): the volume
-profile, extended-hours shading, zones, trend lines, and the fill between two lines (the `cloud` output, used by the
-moving average cloud and the Bollinger, Keltner and Donchian channels through `fill_between` and `channel_fill` in
+profile, extended-hours shading, zones, trend lines, and the fill between two lines (the `clouds` output, used by the
+moving average cloud, Profit Pockets and the Bollinger, Keltner and Donchian channels through `fill_between` and `channel_fill` in
 `app/studies/base.py`). Lightweight Charts 5.2 is bundled as a single file with no
 build step, so new plugins are written the same way: small ES modules against the bundled library, following the
 skill's rules (bitmap coordinates for lines, draw the visible range only, `requestUpdate()` after changes, undo

@@ -106,7 +106,8 @@ class Bands extends Base {
   }
 }
 
-/* Fill between two lines, coloured by which one is on top; crossings are split exactly. */
+/* Fill between two lines, coloured by which one is on top; crossings are split exactly. Each stretch between
+   crossings is one shape: a shape per bar would show a faint seam at every bar. */
 class Cloud extends Base {
   constructor() { super("bottom"); this.clouds = []; }
   set(clouds) { this.clouds = clouds || []; this.update(); }
@@ -126,9 +127,11 @@ class Cloud extends Base {
     }
   }
   draw(ctx) {
-    const quad = (pts, color) => {
-      ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
-      for (const [x, y] of pts.slice(1)) ctx.lineTo(x, y);
+    const shape = (edge, color) => {                  // edge: [x, y of line a, y of line b], left to right
+      if (edge.length < 2) return;
+      ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(edge[0][0], edge[0][1]);
+      for (const [x, ya] of edge.slice(1)) ctx.lineTo(x, ya);
+      for (const [x, , yb] of [...edge].reverse()) ctx.lineTo(x, yb);
       ctx.closePath(); ctx.fill();
     };
     const stroke = (pts, key, ln) => {
@@ -141,19 +144,25 @@ class Cloud extends Base {
     };
     for (const c of this.px || []) {
       stroke(c.pts, "ya", c.lineA); stroke(c.pts, "yb", c.lineB);
-      const col = (d) => (d >= 0 ? c.up : c.down);
-      for (let i = 0; i < c.pts.length - 1; i++) {
-        const p0 = c.pts[i], p1 = c.pts[i + 1];
-        if (p0.d === 0 && p1.d === 0) continue;
-        if (p0.d * p1.d >= 0) {
-          quad([[p0.x, p0.ya], [p1.x, p1.ya], [p1.x, p1.yb], [p0.x, p0.yb]], col(p0.d + p1.d));
-        } else {
-          const t = p0.d / (p0.d - p1.d);
-          const xm = p0.x + t * (p1.x - p0.x), ym = p0.ya + t * (p1.ya - p0.ya);
-          quad([[p0.x, p0.ya], [xm, ym], [p0.x, p0.yb]], col(p0.d));
-          quad([[xm, ym], [p1.x, p1.ya], [p1.x, p1.yb]], col(p1.d));
+      const col = (side) => (side >= 0 ? c.up : c.down);
+      let edge = [], side = 0;                        // the stretch being built, and which line is on top in it
+      for (const [i, p] of c.pts.entries()) {
+        const now = Math.sign(p.d);
+        if (now && side && now !== side) {
+          const p0 = c.pts[i - 1];
+          let cross = [p0.x, p0.ya, p0.yb];           // the lines met exactly on the bar before
+          if (p0.d) {
+            const t = p0.d / (p0.d - p.d), ym = p0.ya + t * (p.ya - p0.ya);
+            cross = [p0.x + t * (p.x - p0.x), ym, ym];
+            edge.push(cross);
+          }
+          shape(edge, col(side));
+          edge = [cross];
         }
+        if (now) side = now;
+        edge.push([p.x, p.ya, p.yb]);
       }
+      shape(edge, col(side));
     }
   }
 }

@@ -299,6 +299,26 @@ def test_session_structure_studies(tab):
     p.keyboard.press("Escape")
 
 
+def test_profit_pockets_on_intraday_and_daily_charts(tab):
+    """The study twice on one 3-minute chart (its own bars, and today's daily pockets), then on 1d candles."""
+    p = tab.goto("/QQQs", 2500)
+    first = p.locator(".panel").first
+    p.evaluate("window.__intraday.chart.panels[0].addStudy('profit_pockets')")
+    wait_state(p, "Object.values(a.panels[0].view.studies)[0]?.clouds?.length > 0")
+    assert app_state(p, "a.panels[0].out.clouds.clouds.length === Object.values(a.panels[0].view.studies)[0].clouds.length")
+    labels = first.locator(".labels .lbl").all_inner_texts()
+    assert len(labels) == 5 and ("$" in labels[0] or labels[0] == "No pocket")
+    assert labels[1].startswith("10 EMA: ") and labels[4].startswith("200 SMA: ")
+    p.evaluate("""() => { const c = window.__intraday.chart.panels[0]; c.addStudy('profit_pockets');
+                          c.studies[1].params.timeframe = 'Daily'; c.changed(); }""")
+    wait_state(p, "Object.values(a.panels[0].view.studies).some((r) => r.levels?.some((l) => l.label === 'D 21 EMA'))")
+    assert "Profit Pockets (10/21/50/200, daily)" in first.locator(".legends").inner_text()
+    p.evaluate("window.__intraday.chart.panels[0].studies.splice(0)")
+    p.evaluate("window.__intraday.chart.panels[0].changed()")
+    wait_state(p, "a.panels[0].out.clouds.clouds.length === 0")                 # removed with the study
+    assert not first.locator(".labels .lbl").count()
+
+
 def test_context_studies_ask_for_the_symbols_they_read(tab):
     """Relative strength and the heavyweights strip read other symbols: the page asks the collector for them."""
     p = tab.goto("/QQQs", 2500)

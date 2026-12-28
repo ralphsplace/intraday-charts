@@ -350,9 +350,9 @@ def test_ma_cloud_fill_follows_which_line_is_on_top(demo):
     p = {"ma_cloud": {"up_color": "#00ff00", "up_transp": 60, "down_color": "#ff0000", "down_transp": 20,
                       "type1": "EMA", "len1": 5, "type2": "SMA", "len2": 20}}
     r = view("QQQ-DEMO", "2026-10-16", 900, "ma_cloud", params=p)["studies"]["ma_cloud"]
-    assert r["cloud"]["up"] == "rgba(0,255,0,0.4)" and r["cloud"]["down"] == "rgba(255,0,0,0.8)"
+    assert r["clouds"][0]["up"] == "rgba(0,255,0,0.4)" and r["clouds"][0]["down"] == "rgba(255,0,0,0.8)"
     lines = {l["id"]: {pt["time"]: pt["value"] for pt in l["data"]} for l in r["lines"]}
-    pts = r["cloud"]["points"]
+    pts = r["clouds"][0]["points"]
     assert len(pts) > 50
     for pt in pts:   # cloud edges are exactly the two drawn lines
         assert pt["a"] == pytest.approx(lines["ma1"][pt["time"]]) and pt["b"] == pytest.approx(lines["ma2"][pt["time"]])
@@ -364,15 +364,15 @@ def test_channels_fill_between_their_bands(demo, kind):
     """One colour for the whole channel, edges exactly on the upper and lower lines; off when the fill is off."""
     r = view("QQQ-DEMO", "2026-10-16", 900, kind, params={kind: {"fill_color": "#336699", "fill_transp": 80}})
     out = r["studies"][kind]
-    assert out["cloud"]["up"] == out["cloud"]["down"] == "rgba(51,102,153,0.2)"
+    assert out["clouds"][0]["up"] == out["clouds"][0]["down"] == "rgba(51,102,153,0.2)"
     lines = {l["id"]: {pt["time"]: pt["value"] for pt in l["data"]} for l in out["lines"]}
-    pts = out["cloud"]["points"]
+    pts = out["clouds"][0]["points"]
     assert len(pts) > 50
     for pt in pts:
         assert pt["a"] == pytest.approx(lines["upper"][pt["time"]]) and pt["b"] == pytest.approx(lines["lower"][pt["time"]])
         assert pt["a"] >= pt["b"]
     off = view("QQQ-DEMO", "2026-10-16", 900, kind, params={kind: {"fill": False}})["studies"][kind]
-    assert "cloud" not in off and len(off["lines"]) == 3
+    assert "clouds" not in off and len(off["lines"]) == 3
 
 
 def test_line_transparency_setting(demo):
