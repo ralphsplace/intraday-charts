@@ -1880,7 +1880,7 @@ def test_recommended_rules_are_added_and_a_strategy_trails_by_atr(tab, data):
     p.check("#ppPresetList input[value='Bull trend']")
     p.click("#ppPresetAdd")
     p.wait_for_function("document.querySelector('#ppPresetMsg').textContent.startsWith('Added 3')")
-    assert p.locator("#ppPresetList input[value='Price above VWAP']").is_disabled()           # added with Bull trend
+    p.wait_for_selector("#ppPresetList input[value='Price above VWAP']:disabled")            # added with Bull trend
     p.click("#ppPresetAll")
     p.wait_for_function("document.querySelector('#ppPresets summary').dataset.left === 'all added'")
     saved = json.loads((data / "user" / "config.json").read_text())["signal_rules"]
