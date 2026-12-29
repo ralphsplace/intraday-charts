@@ -79,12 +79,31 @@ export function describeWait(sym, day) {
   return `No ${sym} bars for ${day}.`;
 }
 
+// what a chart with candles but no daily history yet should say
+export function describeHistory(sym) {
+  const st = app.collector, what = `${sym}'s daily history`;
+  if (!st) return `Asking TWS for ${what}…`;
+  if (!st.running) return `${what} isn't cached yet, and the TWS collector isn't running.`;
+  if (!st.connected) return `${what} isn't cached yet. Waiting for TWS. ${st.message || ""}`;
+  const is = (t) => t && t.symbol === sym && t.kind === "daily";
+  if (is(st.current)) return `Fetching ${what} from TWS…`;
+  const pos = (st.queue || []).findIndex(is);
+  if (pos >= 0) return `${what} is number ${pos + 1} of ${st.queue_len} waiting for TWS.`;
+  const err = (st.errors || []).filter((e) => !e.symbol || e.symbol === sym).pop();
+  const said = err ? ` TWS said: ${err.message}` : "";
+  const again = (st.retries || []).find(is);
+  if (again) return `TWS didn't send ${what}. Trying again in ${Math.max(1, Math.round(again.seconds / 60))} min.${said}`;
+  if ((st.results || []).some((r) => is(r) && !r.bars)) return `TWS didn't send ${what}.${said}`;
+  return st.waiting_requests ? `Asking TWS for ${what}…` : `${what} isn't cached yet.`;
+}
+
 let pollTimer = null;
 export function startPolling() { if (!pollTimer) pollTimer = setTimeout(poll, 1200); }
 export async function poll() {
   pollTimer = null;
   await refreshData();
-  const busy = app.panels.some((p) => p.waiting) || !$("dataDlg").hidden ||
+  const c = app.collector, working = c && (c.queue_len || c.current || c.waiting_requests || (c.retries || []).length);
+  const busy = app.panels.some((p) => p.waiting || (p.view?.history_missing && working)) || !$("dataDlg").hidden ||
                (app.collector && (app.collector.queue_len || app.collector.waiting_requests) && app.extraDays.size);
   if (busy) pollTimer = setTimeout(poll, 3000);
 }
@@ -97,7 +116,7 @@ export async function refreshData() {
   for (const d of [...app.extraDays]) if (app.panels.every((p) => hasBars(p.symbol, d))) app.extraDays.delete(d);
   if (meta && !app.live) fillDays();
   for (const p of app.panels) {
-    if (p.waiting && hasBars(p.symbol, app.day)) p.refresh();
+    if ((p.waiting && hasBars(p.symbol, app.day)) || (p.view?.history_missing && !app.live)) p.refresh();   // Live refreshes by itself
     else p.showWaiting();
   }
   if (!$("dataDlg").hidden) renderCollector();

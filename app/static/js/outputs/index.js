@@ -26,10 +26,10 @@ import hlines from "./hlines.js";
 import bands from "./bands.js";
 import levels from "./levels.js";
 import profile from "./profile.js";
-import cloud from "./cloud.js";
+import clouds from "./clouds.js";
 import box from "./box.js";
 import verticals from "./verticals.js";
 import labels from "./labels.js";
 
 // order matters only where one output uses another's series: histograms and lines first (they make the host)
-export const OUTPUTS = [histograms, lines, hlines, bands, levels, profile, cloud, box, verticals, labels];
+export const OUTPUTS = [histograms, lines, hlines, bands, levels, profile, clouds, box, verticals, labels];

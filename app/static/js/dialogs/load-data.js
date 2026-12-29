@@ -69,6 +69,8 @@ export function renderCollector() {
     const q = (st.queue || []).slice(0, 8).map((t) => `${t.symbol} ${t.day || "daily"}`).join(", ");
     line("muted", `${st.queue_len} fetch${st.queue_len > 1 ? "es" : ""} waiting: ${q}${st.queue_len > 8 ? ", …" : ""}`);
   } else if (!st.current) line("muted", "Queue empty.");
+  const again = (st.retries || []).slice(0, 8).map((t) => `${t.symbol} ${t.day || "daily"}`).join(", ");
+  if (again) line("bad", `Nothing came for, trying again later: ${again}${st.retries.length > 8 ? ", …" : ""}`);
   const bad = Object.keys(st.bad_symbols || {});
   if (bad.length) line("bad", "Unknown at IBKR: " + bad.join(", "));
   const recent = (st.results || []).slice(-6).reverse();

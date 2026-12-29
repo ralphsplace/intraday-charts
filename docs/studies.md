@@ -66,6 +66,29 @@ Drawn on price.
     today's levels. This replaces the old "Daily moving averages" study; saved charts that used it
     switch over automatically. Long daily lengths need daily history (`DAILY_YEARS`, [Connecting to TWS](tws.md)).
 
+- **Profit Pockets.** The room price has to run between four moving averages: 10 EMA, 21 EMA, 50 SMA and 200 SMA
+  (each can be an SMA or EMA of any length).
+
+  | Shading | Where | When it's drawn |
+  | --- | --- | --- |
+  | Green / red | MA 2 to MA 3 (21 to 50) | Green while the 50 is above the 21, red while it's below |
+  | Green / red | The nearest of MA 1 to 3, to MA 4 (200) | Only while the 200 is beyond all three: green above, red below |
+  | Green / red | MA 1 to MA 2 (10 to 21) | Once price has gone through it; a lighter shade while price is inside |
+  | Lighter | **Open air**: 2 × ATR(14) past the outermost average | While the close is above, or below, all four |
+
+  - The first two disappear once price has crossed 55% of the way (**Pocket is used up**), and come back if price
+    retreats.
+  - Boxes at the top give the pocket price is in and its size, e.g. `Pocket UP $31.62` or `Open air UP $8.44`, and
+    the four averages. **Labels at the top** drops the averages, or all of them.
+  - **Timeframe: Chart timeframe** (default) finds the pockets on the chart's own bars.
+  - **Timeframe: Daily** draws today's daily pockets across an intraday chart, with the daily averages as levels.
+    From 09:30 they include today's price, so they match a 1d chart and move with it. They can cover the whole
+    chart, so they're drawn faintly (88% transparent, its own setting). The 200-day needs daily history
+    (`DAILY_YEARS`). For both views, add the study twice.
+  - **Smallest pocket** settings hide narrow ones, in dollars, percent of price or ATRs.
+  - The rules are worked out from thinkorswim and TradingView charts, as the indicator has no published definition.
+    It shows room, not direction: a pocket is not a buy or sell signal.
+
 ### Volume
 
 - Volume, with an optional moving average; bars outside regular hours are dimmed

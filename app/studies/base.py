@@ -58,7 +58,7 @@ def fill_params(default_color: str, label: str, transparency: int = 85) -> list[
 
 
 def fill_between(w, a, b, up: str, down: str | None = None) -> dict:
-    """The "cloud" output: the space between lines a and b over the bars shown (w["current"]), in `up` where a is
+    """One item of the "clouds" output: the space between lines a and b over the bars shown (w["current"]), in `up` where a is
     above b and `down` where it's below (one colour for both when down is None, as for channels)."""
     keep = w["current"].to_numpy(dtype=bool) & a.notna().to_numpy() & b.notna().to_numpy()
     return {"points": [{"time": int(t), "a": round(float(x), 4), "b": round(float(y), 4)}
@@ -66,9 +66,15 @@ def fill_between(w, a, b, up: str, down: str | None = None) -> dict:
             "up": up, "down": down or up}
 
 
+def fill_flat(ctx, a: float, b: float, up: str, down: str) -> dict:
+    """A clouds item between two fixed prices, across every bar shown (daily values on an intraday chart)."""
+    return {"points": [{"time": int(t), "a": round(float(a), 4), "b": round(float(b), 4)} for t in ctx.shown["ct"]],
+            "up": up, "down": down}
+
+
 def channel_fill(w, upper, lower, p: dict) -> dict:
-    """The cloud output for a channel study with fill_params, or nothing when its fill is off."""
-    return {"cloud": fill_between(w, upper, lower, with_alpha(p["fill_color"], p["fill_transp"]))} if p["fill"] else {}
+    """The clouds output for a channel study with fill_params, or nothing when its fill is off."""
+    return {"clouds": [fill_between(w, upper, lower, with_alpha(p["fill_color"], p["fill_transp"]))]} if p["fill"] else {}
 
 
 def style_params(plots: list[dict]) -> list[dict]:
