@@ -81,6 +81,44 @@ def write_day(symbol: str, day: str, df: pd.DataFrame) -> Path:
     return path
 
 
+# ---------------------------------------------------------------- whole or partial days
+# A day's file can stop short: the collector was closed, or the stream started late. fetched.json lists the days that
+# look short although TWS sent everything it has (early closes, thinly traded stocks), so they aren't fetched forever.
+OPEN_BY, CLOSE_FROM = 10 * 60, 15 * 60 + 30      # a whole regular session has bars before 10:00 and from 15:30
+
+
+def _fetched_path(symbol: str) -> Path:
+    return DATA_DIR / "bars" / source(symbol) / "fetched.json"
+
+
+def _fetched(symbol: str) -> list[str]:
+    try:
+        days = json.loads(_fetched_path(symbol).read_text())["short_days"]
+        return days if isinstance(days, list) else []
+    except (OSError, ValueError, TypeError, KeyError):
+        return []
+
+
+def _spans_session(df: pd.DataFrame) -> bool:
+    m = df["time"].dt.hour * 60 + df["time"].dt.minute if len(df) else pd.Series(dtype=int)
+    return bool(((m >= 570) & (m < OPEN_BY)).any() and ((m >= CLOSE_FROM) & (m < 960)).any())
+
+
+def is_whole(symbol: str, day: str) -> bool:
+    """Whether a past day is cached from open to close, or as fully as TWS has it."""
+    return day_path(symbol, day).exists() and (_spans_session(read_day(symbol, day)) or day in _fetched(symbol))
+
+
+def note_whole(symbol: str, day: str) -> None:
+    """The whole day was just fetched: if it still looks short, that's all there is."""
+    if _spans_session(read_day(symbol, day)):
+        return
+    path = _fetched_path(symbol)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"short_days": sorted({*_fetched(symbol), day})}))
+    os.replace(tmp, path)
+
+
 _day_cache: dict = {}
 
 

@@ -80,6 +80,11 @@ def study_catalog():
 
 @router.post("/api/view")
 def view(req: ViewRequest):
+    """The chart, and whether its daily history still has to come (the page then asks for it and says so)."""
+    return {**_view(req), "history_missing": control.history_missing(req.symbol.upper())}
+
+
+def _view(req: ViewRequest) -> dict:
     tf = timeframes.parse(req.tf)
     if tf is None:
         raise HTTPException(400, "tf must be 1, 3, 5, 15, 1d, 1w or 1M")

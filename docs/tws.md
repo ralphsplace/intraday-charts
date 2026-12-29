@@ -12,13 +12,17 @@ The collector (`tools/fetch_ibkr.py`) connects to Trader Workstation running on 
 - **takes requests from the chart page.** Typing a symbol into a chart, **Load data…** and switching
   to Live all leave a request in `data/control/`. The collector picks it up within a few seconds.
 
-  - For each symbol it fetches the requested day first, then the 5 trading days before it, then the
-    daily history.
+  - For each symbol it fetches the requested day first, then the daily history, then the 5 trading days
+    before the requested one.
+  - What a chart asks for goes ahead of everything already waiting. A daily chart still without its history
+    says where it is in the queue.
 
   - Its progress is shown on the waiting charts and in **Load data…** under *Collector*: connected
     or not, the queue, recent fetches, unknown symbols, and TWS's own error messages.
 
-Days already cached are skipped, so restarting only fetches what's missing. Weekends and US market
+Days already cached are skipped, so restarting only fetches what's missing. A day cached only in part (the
+collector was closed for some of the session) is fetched again. When TWS sends nothing (a timeout, or its
+pacing limit), the fetch is tried again after 1, 5 and 15 minutes, unless TWS says there is no data. Weekends and US market
 holidays (listed through 2027) are never requested. In live mode the collector reconnects by itself,
 checking every 30 seconds, if TWS is closed, restarts overnight or the PC sleeps.
 

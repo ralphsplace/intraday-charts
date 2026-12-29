@@ -2,6 +2,7 @@
 Every test also fails on any JavaScript error (see the `tab` fixture)."""
 import json
 import re
+import shutil
 import time
 
 
@@ -297,6 +298,36 @@ def test_session_structure_studies(tab):
     p.wait_for_timeout(400)
     assert "Profiles" in p.locator("#catalogList h4").all_text_contents()
     p.keyboard.press("Escape")
+
+
+def test_a_daily_chart_without_history_asks_for_it_says_so_and_fills_in(tab, data):
+    """Today's 1-minute bars are cached but no daily history (NVDA, 2026-12-29): one candle, with the reason."""
+    qqq, new = data / "bars" / "QQQ", data / "bars" / "NOHIST"
+    status = {"connected": True, "queue_len": 2, "retries": [], "results": [], "errors": [], "live": [], "streaming": [],
+              "queue": [{"kind": "day", "symbol": "SPY", "day": "2026-10-15"}, {"kind": "daily", "symbol": "NOHIST", "day": None}]}
+    (new / "1min").mkdir(parents=True)
+    shutil.copy(qqq / "1min" / f"{LAST}.parquet", new / "1min")
+    control = data / "control"
+    try:
+        control.mkdir(exist_ok=True)
+        (control / "status.json").write_text(json.dumps({**status, "heartbeat": time.time() + 600}))
+        p = tab.goto("/QQQs", 2500)
+        p.evaluate("""() => { const c = window.__intraday.chart.panels[0]; c.tf = '1d'; c.setSymbol('NOHIST'); }""")
+        msg = p.locator(".panel .pmsg").first
+        p.wait_for_function("document.querySelector('.panel .pmsg').textContent.includes('number 2 of 2')")
+        assert "NOHIST's daily history" in msg.inner_text() and app_state(p, "a.panels[0].view.bars.length") == 1
+        asked = [json.loads(f.read_text()) for f in (control / "requests").glob("*.json")]
+        assert any(r["symbols"] == ["NOHIST"] for r in asked)
+        shutil.copy(qqq / "1day.parquet", new / "1day.parquet")                               # it arrives
+        wait_state(p, "a.panels[0].view.bars.length > 20")
+        assert msg.is_hidden()
+        r = p.evaluate("(() => { const c = window.__intraday.chart.panels[0]; return c.chart.timeScale().getVisibleLogicalRange(); })()")
+        assert r["to"] - r["from"] > 20                                                        # the whole range, not one candle
+    finally:
+        (control / "status.json").unlink(missing_ok=True)
+        shutil.rmtree(new, ignore_errors=True)
+        for f in (control / "requests").glob("*.json"):
+            f.unlink()
 
 
 def test_profit_pockets_on_intraday_and_daily_charts(tab):

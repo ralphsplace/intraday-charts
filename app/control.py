@@ -52,6 +52,11 @@ def has_daily(s: str) -> bool:
     return not is_index(s) or store.source(s) in DAILY_INDEXES
 
 
+def history_missing(s: str) -> bool:
+    """Whether a symbol that should have daily history has none cached (never asked for, or not here yet)."""
+    return has_daily(s) and not s.endswith("-DEMO") and store.read_daily(s).empty
+
+
 def fetchable(s: str) -> str | None:
     """What the collector asks IBKR for to chart `s`: the symbol, the base of a derived one, or None for a
     recorded series (no history to fetch)."""

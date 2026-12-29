@@ -205,3 +205,89 @@ def test_index_contracts():
     c = fetch_ibkr.make_stock("TICK-NYSE")
     assert (c.secType, c.exchange, c.symbol) == ("IND", "NYSE", "TICK-NYSE")
     assert fetch_ibkr.make_stock("QQQ").secType == "STK"
+
+
+# ---------------------------------------------------------------- history that didn't arrive
+def test_a_charts_request_moves_ahead_of_a_long_queue_daily_history_first(cache):
+    clock = Clock("2026-10-20 11:54")
+    ib, col = make(cache, clock)
+    col.request(["AAPL", "AMD", "AMZN", "GOOG", "META", "NVDA"], live=True)      # a morning's worth, NVDA last
+    assert [t[0] for t in list(col.tasks)[:6]] == ["daily"] * 6                  # every daily history before older days
+    n = len(col.tasks)
+    control.submit(["NVDA"], live=True)
+    col.take_requests()
+    assert len(col.tasks) == n                                                   # moved up, not queued twice
+    first = list(col.tasks)[:6]
+    assert first[0] == ("daily", "NVDA", None) and {t[1] for t in first} == {"NVDA"}
+
+
+def test_a_day_cached_in_part_is_fetched_again(cache):
+    """As seen on 2026-12-29: yesterday's file held only 16:00-20:00, so it counted as cached and had no candle."""
+    clock = Clock("2026-10-20 11:54")
+    ib, col = make(cache, clock)
+    full = fetch_ibkr.fetch_day(ib, fake_tws.qualify("NVDA"), "2026-10-19")
+    store.write_day("NVDA", "2026-10-19", full[full["time"].dt.hour >= 16])
+    assert not store.is_whole("NVDA", "2026-10-19")
+    control.submit(["NVDA"], live=True)
+    drain(col, clock)
+    assert store.is_whole("NVDA", "2026-10-19") and len(store.read_day("NVDA", "2026-10-19")) == len(full)
+
+
+def test_a_short_session_is_fetched_once(cache, monkeypatch):
+    real = fetch_ibkr.fetch_day
+    monkeypatch.setattr(fetch_ibkr, "fetch_day", lambda ib, c, d: (lambda f: f[f["time"].dt.hour < 13])(real(ib, c, d)))
+    clock = Clock("2026-10-20 21:00")
+    ib, col = make(cache, clock)
+    for _ in range(2):
+        control.submit(["SPY"], day="2026-10-16")
+        drain(col, clock)
+        n = len(ib.requests)
+        assert store.is_whole("SPY", "2026-10-16") and n == 7                    # 6 days and the daily history, once
+
+
+@pytest.mark.parametrize("said,tries", [(None, 4), ("HMDS query returned no data: NVDA@SMART Trades", 1),
+                                        ("Historical data request pacing violation", 4)])
+def test_nothing_from_tws_is_tried_again_unless_there_is_nothing(cache, monkeypatch, said, tries):
+    calls = []
+
+    def empty(ib, contract, symbol, years):
+        calls.append(symbol)
+        if said:
+            col._on_error(1, 162, said, contract)
+        return 0
+    monkeypatch.setattr(fetch_ibkr, "fetch_daily", empty)
+    clock = Clock("2026-10-20 08:00")
+    ib, col = make(cache, clock)
+    col.request(["NVDA"], "2026-10-16", daily_only=True)
+    col.step()
+    assert [r["seconds"] for r in control.read_status()["retries"]] == ([60] if tries > 1 else [])
+    for _ in range(200):
+        clock.advance(20)
+        col.step()
+    assert len(calls) == tries and not control.read_status()["retries"]
+
+
+def test_a_retry_that_works_brings_the_history(cache, monkeypatch):
+    real, calls = fetch_ibkr.fetch_daily, []
+
+    def flaky(*a):
+        calls.append(1)
+        return 0 if len(calls) == 1 else real(*a)
+    monkeypatch.setattr(fetch_ibkr, "fetch_daily", flaky)
+    clock = Clock("2026-10-20 08:00")
+    ib, col = make(cache, clock)
+    col.request(["NVDA"], "2026-10-16", daily_only=True)
+    col.step()
+    assert control.history_missing("NVDA")
+    clock.advance(61)
+    col.step()
+    assert not control.history_missing("NVDA")
+
+
+def test_starting_streams_counts_for_pacing(cache):
+    clock = Clock("2026-10-20 10:00")
+    ib, col = make(cache, clock)
+    for s in ("NVDA", "AMD"):
+        col.live.add(s)
+    col.stream.sync(clock.now(), col.live_contracts())
+    assert len(col.pacer.times) == 2

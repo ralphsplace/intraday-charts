@@ -52,6 +52,7 @@ from app import (control, earnings, envcheck, expected_move, list_sources, live_
                  sessions, store)
 from option_quotes import OptionQuotes  # noqa: E402
 from earnings_sources import make_source  # noqa: E402
+from fetch_queue import FetchQueue, Pacer  # noqa: E402
 from list_sources import make_fetchers  # noqa: E402
 from positions import PositionsReader  # noqa: E402
 from trader import Trader, connect_paper  # noqa: E402
@@ -60,6 +61,7 @@ from recorder import Recorder  # noqa: E402
 ET = "America/New_York"
 RETRY_SECONDS = 30       # wait between reconnect attempts in live mode
 HISTORY_DAYS = 5         # trading days fetched before a requested day (multi-day views, prior-day levels)
+NO_USE_RETRYING = ("returned no data", "permission", "subscri", "no security definition")   # TWS's final answers
 INFO_CODES = {2100, 2104, 2106, 2107, 2108, 2119, 2150, 2158, 2174}   # TWS "OK" notices, not errors
 log = logging.getLogger("fetch_ibkr")
 
@@ -145,25 +147,6 @@ def daily_need(symbol: str, day: str | None, years: int) -> str | None:
 RECENT_DAILY = "1 M"          # the daily bars fetched to bring a full file up to date
 
 
-class Pacer:
-    """Keeps historical requests under IBKR's limit (60 per 10 minutes) with a small gap between them."""
-    LIMIT, WINDOW, MIN_GAP = 50, 600.0, 2.0
-
-    def __init__(self, clock=time.monotonic):
-        self.clock, self.times = clock, deque()
-
-    def ready(self) -> bool:
-        now = self.clock()
-        while self.times and now - self.times[0] > self.WINDOW:
-            self.times.popleft()
-        if self.times and now - self.times[-1] < self.MIN_GAP:
-            return False
-        return len(self.times) < self.LIMIT
-
-    def note(self) -> None:
-        self.times.append(self.clock())
-
-
 # ---------------------------------------------------------------- live streaming
 def in_stream_hours(now: pd.Timestamp) -> bool:
     """Trading day, 04:00-20:00 ET (pre-market through after-hours)."""
@@ -175,8 +158,8 @@ class LiveStream:
     the cache when they change. Symbols can be added or removed at any time; everything is re-subscribed
     when the trading day rolls over, and paused outside 04:00-20:00 ET."""
 
-    def __init__(self, ib, write_every: float = 5.0, clock=time.monotonic):
-        self.ib, self.write_every, self.clock = ib, write_every, clock
+    def __init__(self, ib, write_every: float = 5.0, clock=time.monotonic, on_request=lambda: None):
+        self.ib, self.write_every, self.clock, self.on_request = ib, write_every, clock, on_request
         self.subs: dict = {}       # symbol -> BarDataList that TWS keeps updating
         self.written: dict = {}    # symbol -> signature of the last write
         self.day = None
@@ -184,6 +167,7 @@ class LiveStream:
         self.open = False
 
     def subscribe(self, sym: str, contract) -> None:
+        self.on_request()                       # starting a stream is a historical request too: it counts for pacing
         self.subs[sym] = self.ib.reqHistoricalData(contract, endDateTime="", durationStr="1 D", barSizeSetting="1 min",
                                                    whatToShow="TRADES", useRTH=False, formatDate=2,
                                                    keepUpToDate=True, timeout=60)
@@ -263,13 +247,12 @@ class Collector:
         self.qualify_fn = qualify or self._qualify_ib
         self.contracts: dict = {}
         self.bad: dict = {}                 # symbol -> reason
-        self.tasks: deque = deque()         # (kind, symbol, day)
-        self.queued: set = set()
+        self.tasks = FetchQueue(clock)      # (kind, symbol, day)
         self.results: deque = deque(maxlen=40)
         self.errors: deque = deque(maxlen=15)
         self.current = None
         self.pacer = Pacer(clock)
-        self.stream = LiveStream(ib, args.write_every, clock)
+        self.stream = LiveStream(ib, args.write_every, clock, on_request=self.pacer.note)
         self.live: set = set(control.load_live_symbols()) if args.live else set()
         self.daily_done_for = None
         self.earnings_source = make_source(getattr(args, "sec_contact", None), store.DATA_DIR / "earnings")
@@ -313,16 +296,14 @@ class Collector:
 
     # ---- the queue
     def add_task(self, kind: str, sym: str, day: str | None = None, front: bool = False) -> None:
-        key = (kind, sym, day)
-        if key in self.queued:
-            return
-        self.queued.add(key)
-        (self.tasks.appendleft if front else self.tasks.append)(key)
+        self.tasks.add([(kind, sym, day)], front=front)
 
     def request(self, symbols, day: str | None = None, live: bool = False, history: int = HISTORY_DAYS,
                 front: bool = False, daily_only: bool = False, earnings_dates: bool = False) -> None:
         """Queue everything needed to chart `symbols` on `day` (default: today's live day). daily_only: just the
-        daily history; earnings_dates: also the earnings dates (when a source is configured)."""
+        daily history; earnings_dates: also the earnings dates (when a source is configured).
+        Order: the requested day of every symbol, their daily history (one request each, and what daily charts and
+        long averages need), then the days before. front: ahead of everything already waiting."""
         now = self.now()
         today = sessions.today(now)
         end = day or sessions.live_day(now)
@@ -331,19 +312,21 @@ class Collector:
         # market internals (NYSE TICK, TRIN) come along with every stock request, for the breadth studies
         if any(not control.is_index(s) for s in symbols) and not daily_only:
             symbols = list(dict.fromkeys([*symbols, *getattr(self.args, "companions", [])]))
+        asked, daily, before, dates = [], [], [], []
         for sym in dict.fromkeys(f for f in (control.fetchable(s) for s in symbols) if f):   # recorded: nothing to fetch
             if self.contract(sym) is None:
                 continue
             if live:
                 self.live.add(sym)
-            todo = [] if daily_only else [d for d in reversed(days) if not (streamed_today and d == today)
-                                          and (d == today or not store.day_path(sym, d).exists())]
-            for i, d in enumerate(todo):                     # the requested day first, then older days
-                self.add_task("day", sym, d, front=front and i == 0)
+            if not daily_only:
+                for d in reversed(days):
+                    if not (streamed_today and d == today) and (d == today or not store.is_whole(sym, d)):
+                        (asked if d == end else before).append(("day", sym, d))
             if self.args.daily_years > 0 and control.has_daily(sym) and daily_need(sym, end, self.args.daily_years):
-                self.add_task("daily", sym, front=front and daily_only)
+                daily.append(("daily", sym, None))
             if earnings_dates and self.earnings_source and earnings.is_stale(sym):
-                self.add_task("earnings", sym, front=front)
+                dates.append(("earnings", sym, None))
+        self.tasks.add([*dates, *asked, *daily, *before], front=front)
         if live:
             control.save_live_symbols(self.live)
 
@@ -379,7 +362,6 @@ class Collector:
 
     def run_task(self, task) -> None:
         kind, sym, day = task
-        self.queued.discard(task)
         c = self.contract(sym)
         if c is None:
             return
@@ -399,9 +381,24 @@ class Collector:
             n = len(df)
             if n:
                 store.write_day(sym, day, df)
+                if day < sessions.today(self.now()):
+                    store.note_whole(sym, day)
             log.info("%s %s: %s", sym, day, f"{n} bars cached" if n else "no bars (holiday, or no data permission)")
+        if kind in ("day", "daily"):
+            self.settle(task, n)
         self.results.append({"kind": kind, "symbol": sym, "day": day, "bars": n, "at": time.time()})
         self.current = None
+
+    def settle(self, task, n: int) -> None:
+        """After a price fetch: nothing came (a timeout, TWS's pacing, a dropped data farm) means try again later,
+        unless TWS said there is nothing to get."""
+        kind, sym, day = task
+        said = [e["message"].lower() for e in self.errors if e["symbol"] in (None, sym) and e["at"] >= self.current["started"]]
+        if n or any(w in m for m in said for w in NO_USE_RETRYING):
+            return self.tasks.done(task)
+        wait = self.tasks.failed(task)
+        log.warning("%s %s: nothing came from TWS; %s", sym, day or "daily history",
+                    f"trying again in {wait} s" if wait else "giving up until it's asked for again")
 
     def fetch_list(self, ref) -> None:
         """A watch list from an outside source (tools/list_sources.py), cached in data/lists/ for the page; a
@@ -476,7 +473,7 @@ class Collector:
         return {"connected": True, "host": self.args.host, "port": self.args.port, "read_only": True,
                 "live": sorted(self.live), "streaming": sorted(self.stream.subs), "market_open": self.stream.open,
                 "queue": [{"kind": k, "symbol": s, "day": d} for k, s, d in list(self.tasks)[:60]],
-                "queue_len": len(self.tasks), "current": self.current, "results": list(self.results),
+                "queue_len": len(self.tasks), "retries": self.tasks.retries(), "current": self.current, "results": list(self.results),
                 "bad_symbols": self.bad, "errors": list(self.errors), "message": None,
                 "recording": sorted(self.recorder.tickers) if self.recorder else [],
                 "not_recording": dict(self.recorder.failed) if self.recorder else {}}
@@ -501,8 +498,9 @@ class Collector:
             self.positions.sync()
         if self.trader:
             self.trader.step()
+        self.tasks.wake()
         if self.tasks and self.pacer.ready():
-            self.run_task(self.tasks.popleft())
+            self.run_task(self.tasks.next())
         self.write_status()
 
     def run(self) -> None:
@@ -516,7 +514,7 @@ class Collector:
         if not a.live:
             while self.tasks:
                 if self.pacer.ready():
-                    self.run_task(self.tasks.popleft())
+                    self.run_task(self.tasks.next())
                 else:
                     self.ib.sleep(0.5)
             self.write_status()

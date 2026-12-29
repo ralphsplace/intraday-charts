@@ -1,5 +1,5 @@
 /* One chart: its settings, the chart itself, fetching its view and drawing it. Drawing studies, legends, drawings and the header are in their own modules, mixed in below. */
-import { describeWait, fillDays, refreshAll, requestData } from "./data.js";
+import { describeHistory, describeWait, fillDays, refreshAll, requestData } from "./data.js";
 import { renderActiveList } from "./dialogs/studies.js";
 import { DrawingTools } from "./drawings.js";
 import { fmtValue } from "./format.js";
@@ -152,8 +152,11 @@ export class Panel {
     }
     if (req !== this.inflight || this.dead) return;
     this.waiting = false; this.chartEl.style.visibility = "";
-    this.showMsg(null);
+    if (v.history_missing) requestData([this.symbol]);                      // candles, but no daily history: ask for it
+    else if (this.view?.history_missing && v.period) this.fitted = false;   // it just arrived: show the whole range
     this.view = v;
+    this.showMsg(null);
+    this.showWaiting();
     this.render(v);
   }
 
@@ -169,7 +172,10 @@ export class Panel {
   }
 
   showMsg(text) { this.msg.hidden = !text; this.msg.textContent = text || ""; }
-  showWaiting() { if (this.waiting) this.showMsg(describeWait(this.symbol, app.day)); }
+  showWaiting() {
+    if (this.waiting) this.showMsg(describeWait(this.symbol, app.day));
+    else if (this.view?.period && this.view.history_missing) this.showMsg(describeHistory(this.symbol));
+  }
 
   // ---------------------------------------------------------------- rendering
   render(v) {

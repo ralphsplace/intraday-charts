@@ -200,7 +200,8 @@ app/static/js/          the pages' code, as ES modules, one job each (no build s
 app/static/vendor/      TradingView Lightweight Charts 5.2.1 (Apache 2.0), bundled for offline use. Its logo on the
                         charts is replaced by "RP" (to do: link it to the git repository once it exists); the library is
                         credited in Config, Dashboards, and in [Licence and thanks](about.md)
-tools/fetch_ibkr.py     TWS collector: request queue, backfill, daily history and live streaming (read-only)
+tools/fetch_ibkr.py     TWS collector: requests, backfill, daily history and live streaming (read-only)
+tools/fetch_queue.py    the collector's queue: what is fetched next, IBKR's pacing, and retries
 tools/run_collector_windows.bat  runs the collector on the TWS PC
 tools/earnings_sources.py  where the collector gets earnings dates (SEC EDGAR); off without SEC_CONTACT
 tools/positions.py      the collector's positions reader for the Holdings list (HOLDINGS=on only)
