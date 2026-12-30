@@ -97,7 +97,7 @@ export function init() {
   for (const [id, key] of [["fitLevels", "fitLevels"], ["extShade", "extShade"], ["syncCrosshair", "sync"]]) {
     $(id).onchange = () => {
       app.prefs[key] = $(id).checked; save();
-      if (key === "fitLevels") app.panels.forEach((p) => p.chart.priceScale("right").applyOptions({ autoScale: true }));
+      if (key === "fitLevels") app.panels.forEach((p) => p.followPrices());
       if (key !== "sync") app.panels.forEach((p) => p.view && p.render(p.view));
     };
   }

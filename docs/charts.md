@@ -63,6 +63,8 @@ its own; **Defaults** in the dialog puts them back). Saved chart views keep the 
   shortest minute candles on screen (5 minutes when every chart shows 1d, 1w or 1M).
 - **Linked crosshairs** (on by default). Moving over one chart shows the same time on the others.
 - **Shade extended hours.** Premarket and after-hours bars get a grey background.
+- **Price axis.** Follows the candles on screen. Drag it to set your own range, and double-click it to follow
+  again. A new symbol, duration, range or day always starts by following.
 - **Fit levels.** Stretches each price scale so every level line is on screen.
 
 ## Resizing

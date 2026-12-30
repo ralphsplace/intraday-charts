@@ -300,6 +300,44 @@ def test_session_structure_studies(tab):
     p.keyboard.press("Escape")
 
 
+def drag_price_axis(p, pane=0):
+    """Drag a pane's price axis up, as with the mouse: the range stops following the prices."""
+    box = p.locator(".panel table tr").nth(pane * 2).locator("td").nth(2).bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.6
+    p.mouse.move(x, y)
+    p.mouse.down()
+    p.mouse.move(x, y - 80, steps=6)
+    p.mouse.up()
+    return p.evaluate("""(i) => { const s = window.__intraday.chart.panels[0].chart.priceScale('right', i);
+                                  return s.options().autoScale; }""", pane)
+
+
+def test_a_dragged_price_axis_follows_the_next_symbol(tab):
+    """SPY's axis had been dragged, so QQQ opened on SPY's prices with no candles in sight (2026-12-30)."""
+    p = tab.goto("/QQQs", 2500)
+    # whether the candles between the left and right edges all fit, and take up a fair part of the pane
+    seen = """(() => { const c = a.panels[0], h = c.chart.panes()[0].getHeight(), r = c.chart.timeScale().getVisibleLogicalRange();
+                       const b = c.view.bars.filter((_, i) => i >= r.from && i <= r.to);
+                       const y = (v) => c.candles.priceToCoordinate(v);
+                       const top = y(Math.max(...b.map((x) => x.high))), low = y(Math.min(...b.map((x) => x.low)));
+                       return top >= 0 && low <= h && low - top > h / 4; })()"""
+    p.evaluate("window.__intraday.chart.panels[0].addStudy('rsi')")
+    wait_state(p, "a.panels[0].chart.panes().length === 2")
+    for change in ("c.setSymbol('SPY')",                                        # typed, linked or from a watch list
+                   "c.tfSel.value = '1d'; c.tfSel.onchange()",                  # a duration
+                   "c.daysSel.value = '12'; c.daysSel.onchange()"):             # a range
+        assert drag_price_axis(p) is False and drag_price_axis(p, 1) is False, change
+        p.evaluate("window.__intraday.chart.panels[0].refresh()")
+        p.wait_for_timeout(400)
+        assert app_state(p, "a.panels[0].chart.priceScale('right', 0).options().autoScale") is False   # new bars leave it alone
+        before = app_state(p, "a.panels[0].inflight")
+        p.evaluate(f"(() => {{ const c = window.__intraday.chart.panels[0]; {change}; }})()")
+        wait_state(p, f"a.panels[0].inflight > {before} && a.panels[0].fitted")
+        p.wait_for_timeout(400)
+        assert app_state(p, "[0, 1].every((i) => a.panels[0].chart.priceScale('right', i).options().autoScale)"), change
+        assert app_state(p, seen), change
+
+
 def test_a_daily_chart_without_history_asks_for_it_says_so_and_fills_in(tab, data):
     """Today's 1-minute bars are cached but no daily history (NVDA, 2026-12-29): one candle, with the reason."""
     qqq, new = data / "bars" / "QQQ", data / "bars" / "NOHIST"

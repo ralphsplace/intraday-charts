@@ -197,6 +197,7 @@ export class Panel {
     this.renderMarkers();
     this.checkAlerts(v);
     const opened = this.preFit && v.bars.some((b) => b.session === "rth");   // 09:30 arrived in Live
+    if (!this.fitted) this.followPrices();
     if (!this.fitted || opened) { this.defaultView(v); this.fitted = true; }
     else if (keep) this.chart.timeScale().setVisibleLogicalRange(keep);
     const last = v.bars[v.bars.length - 1];
@@ -219,6 +220,12 @@ export class Panel {
     const have = new Set(this.times);
     this.markerApi.setMarkers((this.markers || []).filter((m) => have.has(m.time))
       .map(({ time, position, shape, color, text }) => ({ time, position, shape, color, text })));
+  }
+
+  // every pane's price axis back to following what's on screen. Dragging an axis turns that off, and a range set for
+  // one symbol, duration or day would leave the next one's candles out of sight
+  followPrices() {
+    this.chart.panes().forEach((_, i) => this.chart.priceScale("right", i).applyOptions({ autoScale: true }));
   }
 
   defaultView(v) {
