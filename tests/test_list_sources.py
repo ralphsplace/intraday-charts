@@ -4,6 +4,7 @@ import io
 import json
 import time
 import urllib.error
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -40,7 +41,33 @@ def test_screens_and_portfolios_are_normalized_and_the_token_dropped():
     assert list_sources.valid(ref) and list_sources.valid(port)
 
 
+# a screen as FinViz Elite's address bar has it since October 2026, with custom EMA filters (Ralph's, 2026-12-30)
+EMA_SCREEN = ("https://elite.finviz.com/screener/stocks?ft=4&f=tad_0_ema%3A10%3Aema%3Ad%7Cblw%3A%3A%3A%7Cema%3A21%3Aema%3Ad"
+              "%2Ctad_1_ema%3A21%3Aema%3Ad%7Ccrodwn%3A%3A%3A%7Cclose%3A%3Aclose%3Ad%2Ccap_midover%2Csh_price_o20"
+              "%2Csh_avgusdvol_o1&v=111&preset=s154812869")
+EMA_FILTERS = ("tad_0_ema:10:ema:d|blw:::|ema:21:ema:d,tad_1_ema:21:ema:d|crodwn:::|close::close:d,"
+               "cap_midover,sh_price_o20,sh_avgusdvol_o1")
+
+
+def test_the_separate_stock_and_etf_screeners():
+    ref = list_sources.normalize("finviz", EMA_SCREEN)
+    assert dict(parse_qsl(ref["query"])) == {"type": "stocks", "v": "111", "f": EMA_FILTERS}
+    assert list_sources.valid(ref)                                              # survives the trip to the collector
+    link = urlsplit(list_sources.address(ref))
+    assert (link.netloc, link.path) == ("elite.finviz.com", "/screener/stocks")
+    assert dict(parse_qsl(link.query)) == {"v": "111", "f": EMA_FILTERS}
+    ans = Answer(CSV.encode())
+    assert fetchers.FinVizExport("TOKEN", fetch=ans).load(ref)["symbols"] == ["NVDA", "AMD"]
+    sent = urlsplit(ans.urls[0])
+    assert (sent.netloc, sent.path) == ("elite.finviz.com", "/export/screener")
+    assert dict(parse_qsl(sent.query)) == {"type": "stocks", "v": "111", "f": EMA_FILTERS, "auth": "TOKEN"}
+    etf = list_sources.normalize("finviz", "https://finviz.com/screener/etf?v=111&f=sh_avgvol_o1000")
+    assert etf["query"] == "type=etf&v=111&f=sh_avgvol_o1000" and list_sources.valid(etf)
+    assert etf == list_sources.normalize("finviz", "https://elite.finviz.com/export/screener?type=etf&v=111&f=sh_avgvol_o1000&auth=x")
+
+
 @pytest.mark.parametrize("bad", [
+    "https://finviz.com/screener/bonds?f=x", "https://finviz.com/export/screener?type=x&f=y", "https://finviz.com/a/screener/stocks?f=x",
     "", "QQQ SPY", "https://example.com/screener.ashx?f=ta_topgainers", "https://finviz.com.evil.net/screener.ashx?f=x",
     "file:///etc/passwd", "https://finviz.com/quote.ashx?t=AAPL", "https://finviz.com/screener.ashx?v=111",
     "https://finviz.com/portfolio.ashx?v=1", "https://finviz.com/portfolio.ashx?pid=12a",
@@ -80,7 +107,7 @@ def test_finviz_export_reads_the_ticker_column():
     assert res == {"status": "ok", "symbols": ["NVDA", "AMD"], "total": 2, "skipped": ["BRK-B"],
                    "fields": {"NVDA": {"company": "NVIDIA Corp", "sector": "Technology"},
                               "AMD": {"company": "Advanced Micro Devices", "sector": "Technology"}}}
-    assert ans.urls == ["https://elite.finviz.com/export.ashx?v=111&f=sh_avgvol_o2000,ta_topgainers&o=-change&auth=TOKEN"]
+    assert ans.urls == ["https://elite.finviz.com/export/screener?v=111&f=sh_avgvol_o2000,ta_topgainers&o=-change&auth=TOKEN"]
     f.load(list_sources.normalize("finviz", "https://finviz.com/portfolio.ashx?v=1&pid=42"))
     assert ans.urls[-1] == "https://elite.finviz.com/portfolio_export.ashx?pid=42&auth=TOKEN"
 
