@@ -315,8 +315,9 @@ def drag_price_axis(p, pane=0):
 def test_a_dragged_price_axis_follows_the_next_symbol(tab):
     """SPY's axis had been dragged, so QQQ opened on SPY's prices with no candles in sight (2026-12-30)."""
     p = tab.goto("/QQQs", 2500)
-    # whether the last price is on screen, and the candles take up a fair part of the pane
-    seen = """(() => { const c = a.panels[0], h = c.chart.panes()[0].getHeight(), b = c.view.bars;
+    # whether the candles between the left and right edges all fit, and take up a fair part of the pane
+    seen = """(() => { const c = a.panels[0], h = c.chart.panes()[0].getHeight(), r = c.chart.timeScale().getVisibleLogicalRange();
+                       const b = c.view.bars.filter((_, i) => i >= r.from && i <= r.to);
                        const y = (v) => c.candles.priceToCoordinate(v);
                        const top = y(Math.max(...b.map((x) => x.high))), low = y(Math.min(...b.map((x) => x.low)));
                        return top >= 0 && low <= h && low - top > h / 4; })()"""
