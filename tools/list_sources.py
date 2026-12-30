@@ -4,7 +4,7 @@ Each fetcher has the same shape:
     name                    shown in the collector's log
     load(ref) -> dict       {"status": "ok", "symbols": [...], "total": n}  or  {"status": "error", "message": ...}
 
-FinViz: an Elite subscription exports any screen (export.ashx) or portfolio (portfolio_export.ashx) as CSV, signed
+FinViz: an Elite subscription exports any screen (export/screener) or portfolio (portfolio_export.ashx) as CSV, signed
 in with the API token from your FinViz account settings (FINVIZ_TOKEN in .env, sent only to finviz.com). The
 address is rebuilt from the checked reference; the token is never logged or written to the data folder.
 """
@@ -35,7 +35,7 @@ class FinVizExport:
         self.fetch = fetch or self._http
 
     def url(self, ref: dict) -> str:
-        page = "portfolio_export.ashx" if ref["kind"] == "portfolio" else "export.ashx"
+        page = "portfolio_export.ashx" if ref["kind"] == "portfolio" else "export/screener"
         return f"{self.base}{page}?{ref['query']}&auth={self.token}"
 
     def _http(self, url: str) -> bytes:

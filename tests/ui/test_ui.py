@@ -1554,9 +1554,10 @@ def test_a_holdings_tab_shows_positions_with_cost_value_and_pnl(tab, data):
 
 def test_a_watch_list_from_a_finviz_screen(tab, data):
     from app import list_sources, store
+    from test_list_sources import EMA_SCREEN                                    # custom EMA filters, FinViz's new address
     old, store.DATA_DIR = store.DATA_DIR, data
     try:
-        address = "https://elite.finviz.com/screener.ashx?v=111&f=ta_topgainers&auth=NOT-A-REAL-TOKEN"
+        address = EMA_SCREEN + "&auth=NOT-A-REAL-TOKEN"
         ref = list_sources.normalize("finviz", address)
         list_sources.write(ref, {"status": "ok", "symbols": ["QQQ", "SPY", "AAPL"], "total": 3, "fetched": time.time()})
         p = tab.goto("/QQQs", 1500)
@@ -1578,7 +1579,7 @@ def test_a_watch_list_from_a_finviz_screen(tab, data):
         lists = json.loads((data / "user" / "config.json").read_text())["watchlists"]
         assert lists["Watch list 2"]["source"] == "finviz" and "auth" not in json.dumps(lists)
         assert wl.locator("button.wltab.on").inner_text() == "Watch list 2"
-        assert wl.locator("a.wlfeedlabel").get_attribute("href") == "https://finviz.com/screener.ashx?v=111&f=ta_topgainers"
+        assert wl.locator("a.wlfeedlabel").get_attribute("href") == list_sources.address(ref)
         # the collector's answer arrives: the list follows
         list_sources.write(ref, {"status": "ok", "symbols": ["NVDA", "QQQ"], "total": 2, "fetched": time.time() + 1})
         p.wait_for_function("[...document.querySelectorAll('.panel.wl tr.wlr')].map((r) => r.dataset.symbol).join() === 'NVDA,QQQ'",

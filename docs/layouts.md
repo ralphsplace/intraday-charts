@@ -165,7 +165,8 @@ A FinViz screen (e.g. top gainers with average volume over 2M) or one of your Fi
    `docker compose --profile collector up -d`.
 2. In the watch list's menu pick **New FinViz screen or portfolio…**. It becomes a named list (Watch list N; rename it).
 3. Paste the screen's or portfolio's address from your browser's address bar on finviz.com, e.g.
-   `https://finviz.com/screener.ashx?v=111&f=sh_avgvol_o2000,ta_topgainers&o=-change`, and press **Apply**.
+   `https://elite.finviz.com/screener/stocks?v=111&f=sh_avgvol_o2000,ta_topgainers&o=-change`, and press **Apply**.
+   Stock and ETF screens both work, custom indicator filters included, and so do older `screener.ashx` addresses.
 
 - The collector fetches the list from FinViz's export and the watch list fills in a few seconds later. It's
   fetched again when it's more than 15 minutes old and on screen, or straight away with **Refresh list**.
@@ -176,8 +177,8 @@ A FinViz screen (e.g. top gainers with average volume over 2M) or one of your Fi
   cached yet.
 - Symbols IBKR writes differently, such as share classes (`BRK-B`), are left out.
 
-Needs a **FinViz Elite** subscription: free accounts can't export. Only the address's screen settings (`v`, `f`,
-`o`, `s`, `t`) or portfolio number (`pid`) are kept, and only finviz.com addresses are accepted. An `auth=` in a
+Needs a **FinViz Elite** subscription: free accounts can't export. Only the address's screen settings (`type`,
+`v`, `f`, `o`, `s`, `t`) or portfolio number (`pid`) are kept, and only finviz.com addresses are accepted. An `auth=` in a
 pasted address is dropped; the token stays in `.env` and is sent only to finviz.com.
 
 ## Symbol links

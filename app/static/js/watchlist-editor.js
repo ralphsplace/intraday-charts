@@ -28,7 +28,7 @@ export class WatchListEditor {
     const t = this.tab();
     if (mode === "finviz") {
       this.text.setAttribute("aria-label", "FinViz address");
-      this.text.placeholder = "The address of a FinViz screen or portfolio, e.g. https://finviz.com/screener.ashx?v=111&f=sh_avgvol_o2000,ta_topgainers";
+      this.text.placeholder = "The address of a FinViz screen or portfolio, e.g. https://elite.finviz.com/screener/stocks?v=111&f=sh_avgvol_o2000,ta_topgainers";
       this.text.value = fresh ? "" : t.feed.address || "";
       this.editMsg.textContent = "Copy it from your browser's address bar on finviz.com. Needs FinViz Elite (FINVIZ_TOKEN in .env).";
     } else {

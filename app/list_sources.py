@@ -28,16 +28,19 @@ from . import store
 
 STALE_SECONDS = 15 * 60          # an older list is fetched again when a page shows it
 MAX_SYMBOLS = 500                # kept per list (a watch list shows the first 100)
-_VALUE = re.compile(r"^[A-Za-z0-9_.,\-]{1,2000}$")
+_VALUE = re.compile(r"^[A-Za-z0-9_.,:|\-]{1,2000}$")      # : and | are in FinViz's custom indicator filters
 
 
 class FinViz:
     name = "FinViz"
     switch = "FINVIZ"                       # set by docker-compose when FINVIZ_TOKEN is set (the token stays in the collector)
     hosts = {"finviz.com", "www.finviz.com", "elite.finviz.com"}
-    pages = {"screener.ashx": "screener", "export.ashx": "screener",
+    # path -> kind; since October 2026 stocks and ETFs have a screener each, named by type=
+    pages = {"screener.ashx": "screener", "export.ashx": "screener", "screener": "screener", "export": "screener",
+             "export/screener": "screener", "screener/stocks": "screener", "screener/etf": "screener",
              "portfolio.ashx": "portfolio", "portfolio_export.ashx": "portfolio"}
-    keep = {"screener": ("v", "f", "o", "s", "t"), "portfolio": ("pid",)}
+    types = ("stocks", "etf")
+    keep = {"screener": ("type", "v", "f", "o", "s", "t"), "portfolio": ("pid",)}
 
     @classmethod
     def normalize(cls, text: str) -> dict:
@@ -51,10 +54,15 @@ class FinViz:
         u = urlsplit(text if "://" in text else "https://" + text)
         if u.scheme not in ("http", "https") or (u.hostname or "").lower() not in cls.hosts:
             raise ValueError("Only finviz.com addresses are accepted")
-        kind = cls.pages.get(u.path.rsplit("/", 1)[-1].lower())
+        page = u.path.strip("/").lower()
+        kind = cls.pages.get(page)
         if not kind:
             raise ValueError("Use the address of a FinViz screener or portfolio page")
         params = dict(parse_qsl(u.query, keep_blank_values=False))
+        if page.startswith("screener/"):
+            params["type"] = page.removeprefix("screener/")
+        if kind == "screener" and params.get("type", "stocks") not in cls.types:
+            raise ValueError("A FinViz screen is of type stocks or etf")
         kept = []
         for k in cls.keep[kind]:
             v = params.get(k)
@@ -107,8 +115,14 @@ def valid(ref) -> bool:
 
 def address(ref: dict) -> str:
     """The list's page on the source's site, rebuilt from the reference (without any sign-in token)."""
-    page = "portfolio.ashx" if ref.get("kind") == "portfolio" else "screener.ashx"
-    return f"https://finviz.com/{page}?{ref.get('query', '')}"
+    query = ref.get("query", "")
+    if ref.get("kind") == "portfolio":
+        return f"https://finviz.com/portfolio.ashx?{query}"
+    params = parse_qsl(query)
+    kind = dict(params).get("type")
+    if kind:                                 # the Elite site: its custom filters don't work on the free one
+        return f"https://elite.finviz.com/screener/{kind}?{urlencode([p for p in params if p[0] != 'type'], safe=',')}"
+    return f"https://finviz.com/screener.ashx?{query}"
 
 
 def key(ref: dict) -> str:
